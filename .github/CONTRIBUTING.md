@@ -97,7 +97,7 @@ git tag v1.0.0
 ### 릴리스 절차
 
 1. 포맷·빌드·전체 단위 테스트를 통과시킨다(`/verify`). 이전 버전에서 저장한 프로젝트가 새 버전에서 열리는지도 확인한다(SwiftData 가벼운 마이그레이션).
-2. `project.pbxproj`에서 `palladium` 타겟의 `MARKETING_VERSION`을 올린다(빌드 업로드 때마다 `CURRENT_PROJECT_VERSION`도 1씩 올린다). 지금 값은 `1.0`이며, 첫 출시는 `1.0.0`으로 맞춘다.
+2. `project.pbxproj`에서 `palladium` 타겟의 `MARKETING_VERSION`을 올린다(빌드 업로드 때마다 `CURRENT_PROJECT_VERSION`도 1씩 올린다). 첫 출시 버전은 `1.0.0`이다(#127에서 맞춤).
 3. `chore: 버전을 X.Y.Z로 올림` 커밋을 만든다.
 4. 위 규칙대로 태그를 로컬에 만든다.
 5. Xcode에서 스킴 `palladium`, 대상 `Any Mac`으로 `Product → Archive` 한 뒤, Organizer의 Distribute App → App Store Connect → Upload로 업로드한다.

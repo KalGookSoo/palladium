@@ -51,7 +51,7 @@ final class EffectPresetStore {
 }
 
 /// 프리셋 저장 모양. 필터·크로마키·오디오 이펙트는 프로젝트 저장과 같은 모양을 쓴다.
-private struct StoredEffectPreset: Codable {
+private nonisolated struct StoredEffectPreset: Codable {
     struct Look: Codable {
         let brightness: Double
         let contrast: Double
