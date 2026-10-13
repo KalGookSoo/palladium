@@ -561,6 +561,16 @@ final class ProjectEditor {
         editCurrentSequence("오디오 이펙트") { $0.updateClips([clipID]) { $0.audioEffects = clamped } }
     }
 
+    /// 고른 클립 모두에 프리셋을 적용한다(#72). 클립마다 해당하는 부분만 들어간다(오디오 클립엔 오디오 이펙트만). 실행 취소 한 번.
+    func applyEffectPreset(_ preset: EffectPreset, to clipIDs: Set<Clip.ID>) {
+        let kinds = Dictionary(project.assets.map { ($0.id, $0.kind) }, uniquingKeysWith: { first, _ in first })
+        editCurrentSequence("프리셋 적용") { sequence in
+            sequence.updateClips(clipIDs) { clip in
+                preset.apply(to: &clip, kind: clip.isTitle ? .image : kinds[clip.assetID])
+            }
+        }
+    }
+
     /// 고른 클립을 클립보드에 담는다(#62). 프로젝트는 바꾸지 않는다. 고른 클립이 없으면 클립보드를 그대로 둔다.
     func copyClips(_ clipIDs: Set<Clip.ID>) {
         // 그룹(#100)은 통째로 복사한다.

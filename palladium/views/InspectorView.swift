@@ -24,6 +24,8 @@ struct InspectorView: View {
     var setAudioEffects: (Clip.ID, AudioEffects) -> Void = { _, _ in }
     /// 손떨림 보정(#71). 켜면 원본 분석을 시작한다.
     var setStabilization: (Clip.ID, ClipStabilization?) -> Void = { _, _ in }
+    /// 저장한 프리셋을 고른 클립 모두에 적용한다(#72).
+    var applyEffectPreset: (EffectPreset) -> Void = { _ in }
     /// 클립 별칭(#78). 비우면 원본 이름을 보여준다.
     var renameClip: (Clip.ID, String) -> Void = { _, _ in }
     /// 트림 탭에서 원본 시작·끝 지점을 입력했을 때.
@@ -92,8 +94,12 @@ struct InspectorView: View {
         } else if let clip {
             // 머리글·탭은 위에 고정하고, 탭 내용이 남은 높이를 채워 빈 상태 안내는 그 가운데에 놓는다(#87).
             VStack(alignment: .leading, spacing: 0) {
-                InspectorHeader(clip: clip, asset: asset, isNameFocusRequested: isNameFocusRequested, rename: renameClip)
-                    .padding()
+                HStack(alignment: .top) {
+                    InspectorHeader(clip: clip, asset: asset, isNameFocusRequested: isNameFocusRequested, rename: renameClip)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    EffectPresetMenu(sourceClip: clip, sourceKind: kind, apply: applyEffectPreset)
+                }
+                .padding()
 
                 Picker("속성", selection: Binding(
                     get: { shownTab(for: clip) },
@@ -120,12 +126,16 @@ struct InspectorView: View {
             if selectedClipCount > 1 {
                 // 여러 클립은 색감을 맞출 수 있도록 이펙트만 보여준다(#61).
                 VStack(alignment: .leading, spacing: 0) {
-                    VStack(alignment: .leading) {
-                        Text("클립 \(selectedClipCount)개 선택")
-                            .font(.headline)
-                        Text("다른 속성을 보려면 클립을 하나만 선택하세요")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading) {
+                            Text("클립 \(selectedClipCount)개 선택")
+                                .font(.headline)
+                            Text("다른 속성을 보려면 클립을 하나만 선택하세요")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        EffectPresetMenu(apply: applyEffectPreset)
                     }
                     .padding()
                     Group {

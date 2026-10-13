@@ -564,6 +564,7 @@ struct MainWindowView: View {
                         StabilizationAnalyzer.shared.analyzeIfNeeded(asset)
                     }
                 },
+                applyEffectPreset: { preset in editor.applyEffectPreset(preset, to: selectedClipIDs) },
                 renameClip: { clipID, name in editor.renameClip(clipID, to: name) },
                 setClipSource: { clipID, start, end in editor.setClipSource(clipID, start: start, end: end) },
                 setTransform: { clipID, transform in editor.setTransform(transform, for: clipID, at: playheadTime) },

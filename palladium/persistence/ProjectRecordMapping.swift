@@ -460,7 +460,7 @@ private extension ClipRecord {
 }
 
 /// 필터 저장 모양. 알 수 없는 종류는 버린다.
-private struct StoredFilter: Codable {
+struct StoredFilter: Codable {
     let id: UUID
     let kind: String
     let intensity: Double
@@ -488,7 +488,7 @@ private extension ClipRecord {
     }
 }
 
-private struct StoredChromaKey: Codable {
+struct StoredChromaKey: Codable {
     let red: Double
     let green: Double
     let blue: Double
@@ -523,7 +523,7 @@ private extension ClipRecord {
     }
 }
 
-private struct StoredAudioEffects: Codable {
+struct StoredAudioEffects: Codable {
     let lowGain: Double
     let midGain: Double
     let highGain: Double
