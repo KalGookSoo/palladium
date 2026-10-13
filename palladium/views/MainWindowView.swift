@@ -86,6 +86,9 @@ struct MainWindowView: View {
     @State private var isOpeningExportPanel = false
     /// 지난번 저장 창이 열리지 않아 멈췄을 때 어떻게 내보낼지 묻는 중(#130).
     @State private var isAskingExportFallback = false
+    /// 프로젝트 이름 변경 창(#132)과 입력 중인 이름.
+    @State private var isRenamingProject = false
+    @State private var projectNameText = ""
     @State private var previewPlayer = PreviewPlayer()
     @State private var narration = NarrationRecorder()
     /// 정지 프레임을 저장하지 못했을 때의 안내.
@@ -163,6 +166,7 @@ struct MainWindowView: View {
             }
         let withCommands = window
             .focusedSceneValue(\.saveCommand, saveAction)
+            .focusedSceneValue(\.renameProject, beginRenamingProject)
             .focusedSceneValue(\.importMedia) { isImporterPresented = true }
             .focusedSceneValue(\.exportSequence, exportAction)
             .focusedSceneValue(\.exportToMoviesFolder, moviesFolderExportAction)
@@ -246,6 +250,17 @@ struct MainWindowView: View {
             .onDisappear { closeClipEditor() }
             .frame(minHeight: 600)
             .navigationTitle(project.name)
+            // 제목 표시줄의 프로젝트 이름을 누르면 나오는 메뉴(파일 > 프로젝트 이름 변경…과 같은 창을 연다).
+            .toolbarTitleMenu {
+                Button("이름 변경…", action: beginRenamingProject)
+            }
+            .alert("프로젝트 이름 변경", isPresented: $isRenamingProject) {
+                TextField("프로젝트 이름", text: $projectNameText)
+                Button("변경") { editor.renameProject(to: projectNameText) }
+                Button("취소", role: .cancel) {}
+            } message: {
+                Text("저장(⌘S)하면 프로젝트 목록에도 반영됩니다.")
+            }
             .background {
                 UnsavedChangesGuard(
                     hasUnsavedChanges: { editor.hasUnsavedChanges },
@@ -1188,6 +1203,12 @@ struct MainWindowView: View {
         sequence.tracks.flatMap(\.clips).filter { clip in
             selectedClipIDs.contains(clip.id) && editor.asset(id: clip.assetID)?.kind != .audio
         }
+    }
+
+    /// 파일 메뉴·제목 표시줄 메뉴의 프로젝트 이름 변경(#132). 지금 이름을 채워 연다.
+    private func beginRenamingProject() {
+        projectNameText = editor.project.name
+        isRenamingProject = true
     }
 
     /// 클립 하나를 고르고 인스펙터 맨 위 이름 칸에서 별칭을 입력받는다(#78).

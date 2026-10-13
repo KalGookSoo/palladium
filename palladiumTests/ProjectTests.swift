@@ -69,6 +69,14 @@ struct ProjectSequenceCommandTests {
         #expect(project.sequences[1].tracks.isEmpty)
     }
 
+    @Test("프로젝트 이름은 공백을 빼고 바꾸며, 비어 있으면 바꾸지 않는다")
+    func renameProject() {
+        var project = Project.makeNew(name: "프로젝트")
+        project.rename(to: " 여행 브이로그 ")
+        project.rename(to: "  ")
+        #expect(project.name == "여행 브이로그")
+    }
+
     @Test("시퀀스 이름은 공백을 빼고 바꾸며, 비어 있으면 바꾸지 않는다")
     func renameSequence() {
         var project = Project.makeNew(name: "프로젝트")

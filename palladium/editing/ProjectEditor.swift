@@ -692,6 +692,11 @@ final class ProjectEditor {
         return newSequenceID
     }
 
+    /// 프로젝트 이름을 바꾼다(#132). 다른 편집처럼 저장하지 않은 변경이 되고 ⌘S로 저장하며, 실행 취소할 수 있다.
+    func renameProject(to newName: String) {
+        perform("프로젝트 이름 변경") { $0.rename(to: newName) }
+    }
+
     func renameSequence(_ sequenceID: EditSequence.ID, to newName: String) {
         perform("시퀀스 이름 변경") { $0.renameSequence(sequenceID, to: newName) }
     }

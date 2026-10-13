@@ -147,6 +147,14 @@ nonisolated extension Project {
     }
 
     /// 앞뒤 공백을 빼고, 비어 있으면 바꾸지 않는다.
+    /// 프로젝트 이름을 바꾼다(#132). 앞뒤 공백은 빼고, 비어 있으면 바꾸지 않는다.
+    mutating func rename(to newName: String) {
+        let trimmedName = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedName.isEmpty {
+            name = trimmedName
+        }
+    }
+
     mutating func renameSequence(_ sequenceID: EditSequence.ID, to newName: String) {
         let trimmedName = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty, let index = sequences.firstIndex(where: { $0.id == sequenceID }) else { return }

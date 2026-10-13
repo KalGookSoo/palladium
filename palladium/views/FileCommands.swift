@@ -30,6 +30,8 @@ extension FocusedValues {
     @Entry var importSubtitles: (() -> Void)?
     /// 자막이 있는 편집 창이 앞에 있을 때만 값이 있다.
     @Entry var exportSubtitles: (() -> Void)?
+    /// 프로젝트 창이 앞에 있을 때만 값이 있다(#132).
+    @Entry var renameProject: (() -> Void)?
 }
 
 struct FileCommands: Commands {
@@ -42,6 +44,7 @@ struct FileCommands: Commands {
     @FocusedValue(\.exportStillFrame) private var exportStillFrame
     @FocusedValue(\.importSubtitles) private var importSubtitles
     @FocusedValue(\.exportSubtitles) private var exportSubtitles
+    @FocusedValue(\.renameProject) private var renameProject
     @FocusedValue(\.newSequence) private var newSequence
     @FocusedValue(\.newMediaFolder) private var newMediaFolder
     @FocusedValue(\.newMediaFolderWithSelection) private var newMediaFolderWithSelection
@@ -81,6 +84,11 @@ struct FileCommands: Commands {
             }
             .keyboardShortcut("s")
             .disabled(saveCommand == nil)
+            // 프로젝트 이름은 프로젝트 창에서만 바꾼다(#132, 목록 창에서는 바꾸지 않음).
+            Button("프로젝트 이름 변경…") {
+                renameProject?()
+            }
+            .disabled(renameProject == nil)
             Divider()
             Button("가져오기…") {
                 importMedia?()

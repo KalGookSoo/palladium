@@ -13,6 +13,7 @@ struct ProjectLauncherView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.controlActiveState) private var controlActiveState
     @State private var summaries: [ProjectSummary] = []
     @State private var selectedProjectID: Project.ID?
     @State private var isNamingNewProject = false
@@ -105,6 +106,12 @@ struct ProjectLauncherView: View {
             }
         }
         .task { reloadSummaries() }
+        // 프로젝트 창에서 이름을 바꿔 저장한 뒤(#132) 열려 있던 이 창으로 돌아오면 목록을 다시 읽는다.
+        .onChange(of: controlActiveState) {
+            if controlActiveState == .key {
+                reloadSummaries()
+            }
+        }
         .alert("새 프로젝트", isPresented: $isNamingNewProject) {
             TextField("프로젝트 이름", text: $newProjectName, prompt: Text(Project.untitledName))
             Button("만들기", action: createProject)

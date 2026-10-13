@@ -206,6 +206,28 @@ struct ProjectEditorTests {
         #expect(try repository.project(id: editor.project.id) == editor.project)
     }
 
+    @Test("프로젝트 이름 변경은 저장하지 않은 변경이 되고, 실행 취소할 수 있으며, 저장하면 목록에도 새 이름이 보인다")
+    func renameProject() throws {
+        let editor = try makeEditorWithSampleContent()
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        editor.undoManager = undoManager
+
+        undoManager.beginUndoGrouping()
+        editor.renameProject(to: " 여행 브이로그 ")
+        undoManager.endUndoGrouping()
+        #expect(editor.project.name == "여행 브이로그")
+        #expect(editor.hasUnsavedChanges)
+        #expect(undoManager.undoActionName == "프로젝트 이름 변경")
+        #expect(try repository.projectSummaries().first { $0.id == editor.project.id }?.name == "샘플")
+
+        undoManager.undo()
+        #expect(editor.project.name == "샘플")
+        undoManager.redo()
+        try editor.save()
+        #expect(try repository.projectSummaries().first { $0.id == editor.project.id }?.name == "여행 브이로그")
+    }
+
     @Test("편집 커맨드는 실행 취소와 다시 실행으로 되돌릴 수 있다")
     func editsCanBeUndoneAndRedone() throws {
         let editor = try makeEditorWithSampleContent()
