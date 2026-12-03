@@ -330,12 +330,26 @@ struct ClipEditView: View {
     private func picture(for asset: MediaAsset) -> some View {
         Group {
             if asset.kind == .video, let player {
-                PlayerSurfaceView(player: player.player)
-                    .overlay {
-                        if session.tab == .crop, let contentSize {
-                            CropOverlayView(crop: $crop, contentSize: contentSize, aspect: cropAspect)
-                        }
+                GeometryReader { geometry in
+                    if session.tab == .trim, let contentSize, !crop.isDefault {
+                        let cropped = AVMakeRect(aspectRatio: crop.croppedSize(of: contentSize), insideRect: CGRect(origin: .zero, size: geometry.size))
+                        let frame = crop.fullFrame(forCroppedFrame: CGRect(origin: .zero, size: cropped.size))
+                        PlayerSurfaceView(player: player.player)
+                            .frame(width: frame.width, height: frame.height)
+                            .position(x: frame.midX, y: frame.midY)
+                            .frame(width: cropped.width, height: cropped.height)
+                            .clipped()
+                            .position(x: cropped.midX, y: cropped.midY)
+                            .allowsHitTesting(false)
+                    } else {
+                        PlayerSurfaceView(player: player.player)
+                            .overlay {
+                                if session.tab == .crop, let contentSize {
+                                    CropOverlayView(crop: $crop, contentSize: contentSize, aspect: cropAspect)
+                                }
+                            }
                     }
+                }
             } else {
                 Image(systemName: "waveform")
                     .font(.system(size: 48))
