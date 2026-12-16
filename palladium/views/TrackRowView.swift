@@ -192,6 +192,8 @@ struct TrackRowView: View {
             .frame(width: width, height: clipHeight)
             .contentShape(Rectangle())
             .pointerStyle(.columnResize)
+            // 끌지 않고 누르기만 하면 클립을 고른다. 짧은 클립은 손잡이가 대부분을 덮어 좌클릭으로 고를 수 없었다(#134).
+            .onTapGesture { select(clip) }
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .updating($isPointerDragging) { _, isDragging, _ in isDragging = true }

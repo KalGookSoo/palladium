@@ -121,6 +121,8 @@ struct TimelineEditorView: View {
     @State private var draggedClip: (clip: Clip, translation: CGSize)?
     /// 미디어 패널에서 끌어와 타임라인 위에 있는 원본.
     @State private var hoveringAssetIDs: [MediaAsset.ID] = []
+    /// 미디어 패널에서 끌어온 원본이 타임라인 위에 있거나, 원본 ID를 다 읽기 전에 놓였는지. 끌기가 없으면 `nil`.
+    @State private var assetDropPhase: AssetDropPhase?
     @State private var isDragCancelled = false
 
     var body: some View {
@@ -363,7 +365,8 @@ struct TimelineEditorView: View {
                 // 놓은 높이로 트랙을, 가로 위치로 시각을 정한다. 트랙 아래 빈 곳에 놓으면 새 트랙을 만든다.
                 .contentShape(Rectangle())
                 .onDrop(of: [.utf8PlainText, .plainText], delegate: AssetDropDelegate(
-                    loadAssetIDs: { hoveringAssetIDs = $0 },
+                    enter: { assetDropPhase = .hovering },
+                    loaded: { assetIDs, location in finishLoadingAssetDrop(assetIDs, at: location) },
                     update: { location in previewAssetDrop(at: location) },
                     exit: clearDrag,
                     perform: { location in performAssetDrop(at: location) }
@@ -598,7 +601,30 @@ struct TimelineEditorView: View {
         dragPreview = DragPreview(sequence: preview, placeholderID: firstClipID, trackID: firstTrackID, time: target.time)
     }
 
+    /// 원본 ID는 비동기로 읽혀 놓은 뒤에 도착할 수 있다(#134). 이미 놓았으면 그 자리에 배치하고, 끌기가 끝났으면 버린다.
+    /// 끝난 끌기의 미리보기를 다시 만들면 들어가지 않은 클립의 자리가 남고 뒤 클립이 실제와 다른 위치에 그려진다.
+    private func finishLoadingAssetDrop(_ assetIDs: [MediaAsset.ID], at location: CGPoint) {
+        guard let assetDropPhase else { return }
+        // 원본이 아닌 것(폴더 등)은 놓을 수 없다.
+        guard !assetIDs.isEmpty else {
+            clearDrag()
+            return
+        }
+        hoveringAssetIDs = assetIDs
+        switch assetDropPhase {
+        case .hovering:
+            previewAssetDrop(at: location)
+        case let .dropped(dropLocation):
+            _ = performAssetDrop(at: dropLocation)
+        }
+    }
+
     private func performAssetDrop(at location: CGPoint) -> Bool {
+        // 원본 ID를 아직 읽는 중이면 놓은 자리만 기억하고, 다 읽은 뒤 배치한다.
+        if hoveringAssetIDs.isEmpty, assetDropPhase != nil {
+            assetDropPhase = .dropped(location)
+            return true
+        }
         defer { clearDrag() }
         let dropped = hoveringAssets
         guard !dropped.isEmpty else { return false }
@@ -621,27 +647,34 @@ struct TimelineEditorView: View {
         dragPreview = nil
         draggedClip = nil
         hoveringAssetIDs = []
+        assetDropPhase = nil
         isDragging = false
     }
 }
 
+/// 미디어 패널에서 끌어온 원본을 놓는 단계.
+private enum AssetDropPhase {
+    case hovering
+    /// 원본 ID를 다 읽기 전에 놓은 위치.
+    case dropped(CGPoint)
+}
+
 /// 미디어 패널에서 끌어온 원본(문자열로 된 원본 ID)을 받는다. 끄는 동안 위치를 알려 들어갈 자리를 미리 보여준다.
 private struct AssetDropDelegate: DropDelegate {
-    /// 끄는 원본들(고른 순서, #86).
-    let loadAssetIDs: ([MediaAsset.ID]) -> Void
+    let enter: () -> Void
+    /// 끄는 원본들(고른 순서, #86)을 다 읽었을 때. 원본이 아니면 비어 있다.
+    let loaded: ([MediaAsset.ID], CGPoint) -> Void
     let update: (CGPoint) -> Void
     let exit: () -> Void
     let perform: (CGPoint) -> Bool
 
     func dropEntered(info: DropInfo) {
         guard let provider = info.itemProviders(for: [.utf8PlainText, .plainText]).first else { return }
+        enter()
         _ = provider.loadObject(ofClass: NSString.self) { object, _ in
-            guard let text = object as? String else { return }
-            let assetIDs = AssetDragPayload.decode(text)
-            guard !assetIDs.isEmpty else { return }
+            let assetIDs = (object as? String).map { AssetDragPayload.decode($0) } ?? []
             DispatchQueue.main.async {
-                loadAssetIDs(assetIDs)
-                update(info.location)
+                loaded(assetIDs, info.location)
             }
         }
     }
