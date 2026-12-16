@@ -54,9 +54,15 @@ final class ProjectEditor {
 
     /// 파일을 가져와 "분류 안 됨"에 추가한다(저장하지 않은 변경이 된다). 이미 가져온 파일은 건너뛴다.
     /// 반환값은 무엇을 가져오고 건너뛰고 실패했는지 알리기 위한 결과다.
-    func importMedia(from urls: [URL]) async -> MediaImportReport {
+    /// `folderID`가 있으면 새로 가져온 원본을 그 폴더 안에 넣는다(미디어 패널의 폴더 위에 놓기). 이미 가져온 파일은 옮기지 않는다.
+    func importMedia(from urls: [URL], toFolder folderID: MediaFolder.ID? = nil) async -> MediaImportReport {
         let report = await MediaImporter.importMedia(from: urls, existingAssets: project.assets)
-        perform("가져오기") { $0.assets.append(contentsOf: report.imported) }
+        perform("가져오기") {
+            $0.assets.append(contentsOf: report.imported)
+            if let folderID, !report.imported.isEmpty {
+                $0.moveAssets(report.imported.map(\.id), toFolder: folderID)
+            }
+        }
         return report
     }
 

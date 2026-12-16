@@ -312,9 +312,9 @@ struct MainWindowView: View {
     }
 
     /// 가져온 원본은 "분류 안 됨"에 추가되고 저장하지 않은 변경이 된다. 마지막으로 가져온(또는 이미 있던) 원본을 선택한다.
-    private func importMedia(from urls: [URL]) {
+    private func importMedia(from urls: [URL], toFolder folderID: MediaFolder.ID? = nil) {
         Task {
-            let report = await editor.importMedia(from: urls)
+            let report = await editor.importMedia(from: urls, toFolder: folderID)
             ProxyGenerator.shared.generateIfNeeded(for: report.imported, threshold: proxyThreshold)
             if let lastAssetID = report.imported.last?.id ?? report.duplicateIDs.last {
                 selectedAssetIDs = [lastAssetID]
@@ -503,7 +503,7 @@ struct MainWindowView: View {
                 editor: editor,
                 selectedAssetIDs: $selectedAssetIDs,
                 openAsset: quickLook,
-                importFiles: importMedia(from:),
+                importFiles: { urls, folderID in importMedia(from: urls, toFolder: folderID) },
                 isListFocused: $isMediaPanelFocused,
                 openClipEditor: { assetID in openClipEditor(.asset(assetID)) },
                 revealRequest: assetRevealRequest,
@@ -519,6 +519,7 @@ struct MainWindowView: View {
             }
             // 놓을 곳을 창 전체로 잡으면 분할 뷰 경계를 덮어 크기 조절 커서가 나타나지 않으므로,
             // Finder에서 끌어온 파일은 미디어 패널과 미리보기에 놓을 때만 가져온다.
+            // 패널 목록·폴더·원본 줄은 자기 놓기 대상이 먼저 받아 가져오므로, 이것은 그 밖의 빈 곳(검색창 등)을 맡는다.
             .dropDestination(for: URL.self) { urls, _ in
                 importMedia(from: urls)
                 return true

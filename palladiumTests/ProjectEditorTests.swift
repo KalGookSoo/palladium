@@ -108,6 +108,28 @@ struct ProjectEditorTests {
         #expect(editor.project.assets.count == SampleData.project.assets.count + 1)
     }
 
+    @Test("미디어 패널의 폴더 위에 놓아 가져오면 새 원본이 그 폴더에 들어가고, 실행 취소 한 번으로 되돌린다")
+    func importMediaIntoFolder() async throws {
+        let editor = try makeEditorWithSampleContent()
+        let folderID = editor.addFolder(named: "촬영본")
+        let before = editor.project
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        editor.undoManager = undoManager
+        let urls = try [makeSilentAudio(), makeSilentAudio()]
+
+        undoManager.beginUndoGrouping()
+        let report = await editor.importMedia(from: urls, toFolder: folderID)
+        undoManager.endUndoGrouping()
+
+        let folder = try #require(editor.project.folders.first { $0.id == folderID })
+        #expect(report.imported.count == 2)
+        #expect(Set(editor.project.assets(in: folder).map(\.id)) == Set(report.imported.map(\.id)))
+        #expect(undoManager.undoActionName == "가져오기")
+        undoManager.undo()
+        #expect(editor.project == before)
+    }
+
     @Test("빈 시퀀스에 원본을 놓으면 맞는 종류의 트랙이 생기고 원본 길이의 클립이 놓인다")
     func placeAssetCreatesTrack() throws {
         let editor = try ProjectEditor(project: repository.createProject(named: "빈 프로젝트"), repository: repository)

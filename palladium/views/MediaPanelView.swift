@@ -14,8 +14,8 @@ struct MediaPanelView: View {
     /// 고른 원본들(#86). ⌘ 클릭·⇧ 클릭·⌘A로 여러 개를 고른다.
     @Binding var selectedAssetIDs: Set<MediaAsset.ID>
     let openAsset: (MediaAsset.ID) -> Void
-    /// 행·폴더 머리는 원본 ID를 받으려고 문자열 놓기를 받는데, Finder에서 끈 파일도 문자열(파일 URL)로 들어오므로 가져오기로 넘긴다.
-    var importFiles: ([URL]) -> Void = { _ in }
+    /// Finder에서 끈 파일을 가져온다. 폴더 머리나 폴더 안 원본 줄에 놓으면 그 폴더 ID가, 목록 빈 곳이면 `nil`(맨 위)이 온다.
+    var importFiles: ([URL], MediaFolder.ID?) -> Void = { _, _ in }
     /// 목록에 포커스가 있는지. 편집 창이 ⌫를 타임라인 클립 삭제로 가로채지 않게 알린다.
     var isListFocused: Binding<Bool> = .constant(false)
     /// 항목을 클립 편집 창으로 연다(#81·#85).
@@ -213,7 +213,7 @@ struct MediaPanelView: View {
             }
         }
         // 행이 없는 빈 곳에 놓으면 맨 위로 옮긴다.
-        .dropDestination(for: String.self) { items, _ in
+        .dropDestination(for: MediaPanelDropItem.self) { items, _ in
             moveDropped(items, toFolder: nil)
         } isTargeted: { isTargeted in
             setDropHover(isTargeted, from: nil, to: .root)
@@ -281,7 +281,7 @@ struct MediaPanelView: View {
             }
             // 끄는 동안 필터 줄에 커서를 대면 목록을 위로 굴린다(#108).
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { filterBarHeight = $0 }
-            .onDrop(of: [.item], delegate: AutoscrollDropDelegate(direction: -1, height: filterBarHeight) { autoscrollSpeed = $0 })
+            .onDrop(of: [.item], delegate: AutoscrollDropDelegate(direction: -1, height: filterBarHeight, importFiles: { importFiles($0, nil) }) { autoscrollSpeed = $0 })
         }
         // 끄는 동안 목록 아래 끝 띠에 커서를 대면 목록을 아래로 굴린다(#108). 놓을 곳 안내 글자도 이 띠에 보인다(#109).
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -298,7 +298,7 @@ struct MediaPanelView: View {
                     }
                 }
                 .contentShape(Rectangle())
-                .onDrop(of: [.item], delegate: AutoscrollDropDelegate(direction: 1, height: Self.autoscrollBandHeight) { autoscrollSpeed = $0 })
+                .onDrop(of: [.item], delegate: AutoscrollDropDelegate(direction: 1, height: Self.autoscrollBandHeight, importFiles: { importFiles($0, nil) }) { autoscrollSpeed = $0 })
         }
         .background(ListScrollerAnchor(scroller: listScroller))
         .task(id: autoscrollSpeed == nil) {
@@ -353,7 +353,7 @@ struct MediaPanelView: View {
         MediaAssetRow(asset: asset) { nameView(for: asset) }
             // 고른 원본 중 하나를 끌면 고른 원본 전체를 고른 순서대로, 고르지 않은 원본을 끌면 그 원본만 끈다(#86).
             .draggable(AssetDragPayload.encode(draggedAssetIDs(startingAt: asset.id)))
-            .dropDestination(for: String.self) { items, _ in
+            .dropDestination(for: MediaPanelDropItem.self) { items, _ in
                 moveDropped(items, toFolder: folderID)
             } isTargeted: { isTargeted in
                 // 원본 위에 놓아도 들어가는 곳은 그 원본의 폴더라, 그 폴더(맨 위면 목록)를 표시한다(#109).
@@ -496,7 +496,7 @@ struct MediaPanelView: View {
             }
             .contentShape(Rectangle())
             .draggable(FolderDragPayload.encode(folder.id))
-            .dropDestination(for: String.self) { items, _ in
+            .dropDestination(for: MediaPanelDropItem.self) { items, _ in
                 dropHoverFolderID = nil
                 return moveDropped(items, toFolder: folder.id)
             } isTargeted: { isTargeted in
@@ -525,12 +525,19 @@ struct MediaPanelView: View {
         dropHovers.first { $0.key != nil }?.value ?? dropHovers[UUID?.none]
     }
 
+    /// 지금 끄는 것이 Finder의 파일인지. 앱 안에서 끄는 원본·폴더는 글자로만 담긴다.
+    private static var isDraggingFiles: Bool {
+        NSPasteboard(name: .drag).types?.contains(.fileURL) == true
+    }
+
     private var dropTargetText: String? {
-        switch dropTarget {
+        // Finder에서 파일을 끄는 중이면 옮기기·복사가 아니라 가져오기다.
+        let action = Self.isDraggingFiles ? "가져오기" : (isOptionHeld ? "복사" : "이동")
+        return switch dropTarget {
         case .root:
-            isOptionHeld ? "맨 위로 복사" : "맨 위로 이동"
+            "맨 위로 \(action)"
         case let .folder(folderID):
-            "'\(editor.project.folders.first { $0.id == folderID }?.name ?? "")' 폴더로 \(isOptionHeld ? "복사" : "이동")"
+            "'\(editor.project.folders.first { $0.id == folderID }?.name ?? "")' 폴더로 \(action)"
         case nil:
             nil
         }
@@ -555,13 +562,18 @@ struct MediaPanelView: View {
 
     /// 놓은 원본·폴더를 `folderID` 폴더 안(`nil`이면 맨 위)으로 옮긴다. Finder에서 끈 파일은 가져온다.
     /// 폴더를 자기 자신이나 자기 아래로 놓으면 옮기지 않는다.
-    private func moveDropped(_ items: [String], toFolder folderID: MediaFolder.ID?) -> Bool {
+    private func moveDropped(_ dropped: [MediaPanelDropItem], toFolder folderID: MediaFolder.ID?) -> Bool {
         dropHovers = [:]
-        let fileURLs = items.compactMap(URL.init(string:)).filter(\.isFileURL)
+        // Finder에서 끈 파일은 놓은 폴더(맨 위면 `nil`) 안으로 가져온다.
+        let fileURLs = dropped.compactMap(\.fileURL)
         if !fileURLs.isEmpty {
-            importFiles(fileURLs)
+            importFiles(fileURLs, folderID)
+            if let folderID {
+                setExpanded(true, folderID)
+            }
             return true
         }
+        let items = dropped.compactMap(\.text)
         let folderIDs = items.flatMap(FolderDragPayload.decode)
         for draggedFolderID in Set(folderIDs) {
             editor.moveFolder(draggedFolderID, into: folderID)
@@ -834,12 +846,42 @@ private enum MediaDropTarget: Equatable {
     case folder(MediaFolder.ID)
 }
 
+/// 미디어 패널에 놓인 것 하나. Finder에서 끈 파일은 파일 URL로, 패널·타임라인 안에서 끈 원본·폴더는 ID 글자로 온다.
+/// 글자만 받으면 Finder 파일(`public.file-url`)을 받지 못해, 목록이 덮은 사이드바에서는 가져오기가 되지 않았다.
+nonisolated enum MediaPanelDropItem: Transferable {
+    case file(URL)
+    case text(String)
+
+    var fileURL: URL? {
+        if case let .file(url) = self, url.isFileURL {
+            url
+        } else {
+            nil
+        }
+    }
+
+    var text: String? {
+        if case let .text(text) = self {
+            text
+        } else {
+            nil
+        }
+    }
+
+    static var transferRepresentation: some TransferRepresentation {
+        // 파일 URL을 먼저 본다. 앱 안에서 끄는 원본·폴더는 글자로만 담겨 여기로 오지 않는다.
+        ProxyRepresentation { (url: URL) in MediaPanelDropItem.file(url) }
+        ProxyRepresentation { (text: String) in MediaPanelDropItem.text(text) }
+    }
+}
+
 /// 끄는 동안 목록 끝 띠에 커서가 들어오면 그쪽으로 굴릴 속도를 알린다(#108). 띠의 바깥 끝에 가까울수록 빠르다.
-/// 띠에 놓으면 아무 일도 하지 않는다.
+/// 띠에 원본·폴더를 놓으면 아무 일도 하지 않고, Finder 파일을 놓으면 맨 위로 가져온다.
 private struct AutoscrollDropDelegate: DropDelegate {
     /// 위(-1)·아래(1).
     let direction: CGFloat
     let height: CGFloat
+    let importFiles: ([URL]) -> Void
     let setSpeed: (CGFloat?) -> Void
 
     private func speed(at location: CGPoint) -> CGFloat {
@@ -858,16 +900,29 @@ private struct AutoscrollDropDelegate: DropDelegate {
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
         setSpeed(speed(at: info.location))
-        return DropProposal(operation: .forbidden)
+        return DropProposal(operation: info.hasItemsConforming(to: [.fileURL]) ? .copy : .forbidden)
     }
 
     func dropExited(info _: DropInfo) {
         setSpeed(nil)
     }
 
-    func performDrop(info _: DropInfo) -> Bool {
+    func performDrop(info: DropInfo) -> Bool {
         setSpeed(nil)
-        return false
+        let providers = info.itemProviders(for: [.fileURL])
+        guard !providers.isEmpty else { return false }
+        Task { @MainActor in
+            var urls: [URL] = []
+            for provider in providers {
+                if let url = try? await provider.loadFileURL() {
+                    urls.append(url)
+                }
+            }
+            if !urls.isEmpty {
+                importFiles(urls)
+            }
+        }
+        return true
     }
 }
 
@@ -1135,4 +1190,19 @@ enum MediaNavigationKey {
 struct MediaNavigationRequest: Equatable {
     let id = UUID()
     let key: MediaNavigationKey
+}
+
+private extension NSItemProvider {
+    /// Finder에서 끈 파일의 URL을 읽는다.
+    func loadFileURL() async throws -> URL? {
+        try await withCheckedThrowingContinuation { continuation in
+            _ = loadObject(ofClass: URL.self) { url, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: url)
+                }
+            }
+        }
+    }
 }
